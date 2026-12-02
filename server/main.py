@@ -12,6 +12,7 @@ from core.models.base.decorators.register import flush_registry
 from core.utils.logger import get_logger
 from server.routes import router
 
+
 console = Console()
 logger = get_logger(__name__)
 

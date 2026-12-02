@@ -39,7 +39,7 @@ async def register(request: RegisterRequest, session: SessionDep):
             active=True,
         )
 
-        created_user = await spi_users.create_user(new_user, session)
+        created_user = await spi_users.save(new_user, session)
 
         token = await get_token(
             {
@@ -103,6 +103,13 @@ async def login(request: LoginRequest, session: SessionDep):
 
 
 @router.get("/me", response_model=CurrentUser)
-async def get_me(current_user: CurrentUser = Depends(get_current_user)):
+async def get_me(current_user: spi_users.user_class = Depends(get_current_user)):
     """Obtener información del usuario actual"""
-    return current_user
+    return CurrentUser(
+        id=current_user.id,
+        name=current_user.name,
+        email=current_user.email,
+        active=current_user.active,
+        scopes=[s.name for s in current_user.scopes],
+        groups=[g.name for g in current_user.groups]
+    )

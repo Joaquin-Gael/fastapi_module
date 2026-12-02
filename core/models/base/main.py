@@ -4,13 +4,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import declared_attr, mapped_column
 from sqlalchemy import event, DateTime
 from uuid import UUID, uuid6
-from typing import Any
+from typing import Any, Self
 from datetime import datetime, timezone
 
 #from core.database import get_session
 from core.utils.logger import get_logger
 
+
 logger = get_logger(__name__)
+
 
 class BaseSQLModel(SQLModel, table=False):
     id: UUID = Field(
@@ -31,7 +33,7 @@ class BaseSQLModel(SQLModel, table=False):
     )
 
     @classmethod
-    async def get_by_id(cls, id: UUID, session: AsyncSession) -> cls | None:
+    async def get_by_id(cls, id: UUID, session: AsyncSession) -> Self | None:
         try:
             result = await session.get(cls, id)
             return result
@@ -40,7 +42,7 @@ class BaseSQLModel(SQLModel, table=False):
             raise e
 
     @classmethod
-    async def get(cls, form: dict, session: AsyncSession) -> list[cls]:
+    async def get(cls, form: dict, session: AsyncSession) -> list[Self]:
         try:
             query = select(cls)
             fields: dict = form.pop("fields")
@@ -64,7 +66,7 @@ class BaseSQLModel(SQLModel, table=False):
             logger.debug(f"Error al obtener {cls.__name__} por {form}: {e}")
             raise e
     @classmethod
-    async def create(cls, data: dict, session: AsyncSession):
+    async def create(cls, data: dict, session: AsyncSession) -> Self:
         try:
             instance = cls(**data)
             session.add(instance)
@@ -83,7 +85,7 @@ class BaseSQLModel(SQLModel, table=False):
             raise e
     
     @classmethod
-    async def delete_by(cls, field: str, value: Any, session: AsyncSession):
+    async def delete_by(cls, field: str, value: Any, session: AsyncSession) -> None:
         try:
             query = select(cls).where(getattr(cls, field) == value)
             result = await session.execute(query)

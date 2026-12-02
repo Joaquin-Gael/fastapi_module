@@ -7,16 +7,15 @@ from uuid import UUID
 from core import SessionDep
 from core.spi.base.users import SPIBaseUsers
 from core.auth.keep_secret import read_token
-from server.schemas.base.auth import CurrentUser
 
 security = HTTPBearer(auto_error=False)
 
 spi_users = SPIBaseUsers()
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    session: SessionDep = None,
-) -> CurrentUser:
+        session: SessionDep,
+        credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> spi_users.user_class:
     """
     Dependencia para obtener el usuario actual desde el token JWT.
     Se usa como: current_user: CurrentUser = Depends(get_current_user)
@@ -37,7 +36,7 @@ async def get_current_user(
         
         user_data = await read_token(credentials.credentials.split(",")[0])
 
-        user = await spi_users.get_user_by_id(UUID(user_data["uid"]), session)
+        user = await spi_users.get_by_id(UUID(user_data["uid"]), session)
 
         if not user:
             raise HTTPException(
@@ -49,17 +48,7 @@ async def get_current_user(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Usuario inactivo"
             )
 
-        scopes = [scope.name for scope in user.scopes] if user.scopes else []
-        groups = [group.name for group in user.groups] if user.groups else []
-
-        return CurrentUser(
-            id=user.id,
-            name=user.name,
-            email=user.email,
-            active=user.active,
-            scopes=scopes,
-            groups=groups,
-        )
+        return user
 
     except HTTPException:
         raise
@@ -72,14 +61,14 @@ async def get_current_user(
 
 
 async def get_optional_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    session: SessionDep = None,
-) -> Optional[CurrentUser]:
+        session: SessionDep,
+        credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> Optional[spi_users.user_class]:
     """
     Dependencia opcional - retorna None si no hay token válido.
     Útil para endpoints públicos que pueden comportarse diferente si hay auth.
     """
     try:
-        return await get_current_user(credentials, session)
+        return await get_current_user(session, credentials)
     except HTTPException:
         return None

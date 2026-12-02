@@ -105,28 +105,35 @@ class TZFormatter(logging.Formatter):
         return f"{base}Z" if self.tz == timezone.utc else base
 
 
-class RedisHandler(logging.Handler):
-    def emit(self, record: logging.LogRecord):
-        try:
-            from ..tasks.base.task_save_logs import rsave_log, save_log
+if settings.redis_available:
+    class RedisHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord):
+            try:
+                from ..tasks.base.task_save_logs import rsave_log, save_log
 
-            log_data = {
-                "meta": getattr(record, "meta", {}),
-                "type": record.levelname,
-                "level": getattr(record, "loglevel", None),
-                "status": getattr(record, "status", None),
-                "action": getattr(record, "action", None),
-                "assistant_message": getattr(record, "assistant_message", "N/A"),
-                "source": getattr(record, "source", "N/A"),
-                "final_message": self.format(record),
-            }
+                log_data = {
+                    "meta": getattr(record, "meta", {}),
+                    "type": record.levelname,
+                    "level": getattr(record, "loglevel", None),
+                    "status": getattr(record, "status", None),
+                    "action": getattr(record, "action", None),
+                    "assistant_message": getattr(record, "assistant_message", "N/A"),
+                    "source": getattr(record, "source", "N/A"),
+                    "final_message": self.format(record),
+                }
 
-            rsave_log.delay(log_data)
-            save_log.delay(log_data)
+                rsave_log.delay(log_data)
+                save_log.delay(log_data)
 
-        except Exception as e:
-            print(f"Error al guardar log en redis: {e}")
-            self.handleError(record)
+                super().emit(record)
+
+            except Exception as e:
+                print(f"Error al guardar log en redis: {e}")
+                self.handleError(record)
+else:
+    class RedisHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord):
+            pass
 
 
 _configured = False

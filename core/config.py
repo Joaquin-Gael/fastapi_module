@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Optional
 from zoneinfo import ZoneInfo
 
 from pydantic import EmailStr, field_validator, Field
@@ -25,6 +25,7 @@ class CoreSettings(BaseSettings):
     redis_username: str = "default"
     redis_password: str = "*********"
     redis_db: list[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    redis_available: bool = False
 
     secret_key: str = "CHANGE_ME"
     access_token_expire_minutes: int = 30
@@ -40,8 +41,14 @@ class CoreSettings(BaseSettings):
     sentry_dsn: Optional[str] = None
     timezone_: str = "UTC"
 
+    data_source_dir: str = "data"
+
+    user_class: str = "core.models.base.user.User"
+
     @property
     def log_file(self) -> Optional[Path]:
+        if self.log_file_ is None:
+            raise ValueError("No existe log_file")
         return Path(__file__).parent.joinpath(self.log_file_)
 
     def get_redis_url(self, db: int = 0) -> str:
@@ -66,5 +73,14 @@ class CoreSettings(BaseSettings):
             return f"redis://{self.redis_host}:{self.redis_port}/0"
         else:
             return f"redis://{self.redis_username}:{self.redis_password}@{self.redis_host}:{self.redis_port}/0"
+
+    @property
+    def class_user(self):
+        import importlib
+        module = importlib.import_module(
+            ".".join(self.user_class.strip().split(".")[0:-1])
+        )
+        user_class = getattr(module, self.user_class.strip().split(".")[-1])
+        return user_class
 
 settings = CoreSettings()

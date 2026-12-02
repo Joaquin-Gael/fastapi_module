@@ -1,13 +1,86 @@
 from sqlmodel import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
+from typing import Optional, Sequence
+from uuid import UUID
 from ...models.base import Log
 from ...models.enums.base import LogType, LogLevel, LogStatus, LogAction
+from . import ModelSPI
 
-
-class SPILogs:
+class SPILogs(ModelSPI[Log]):
     def __init__(self, log_class: type[Log] = Log):
         self.log_class = log_class
+
+    # --- Métodos abstractos de ModelSPI ---
+
+    async def get_by_id(self, entity_id: UUID, session: AsyncSession) -> Optional[Log]:
+        try:
+            statement = select(self.log_class).where(
+                getattr(self.log_class, "id") == entity_id
+            )
+            result = await session.execute(statement)
+            return result.scalars().first()
+        except Exception as e:
+            raise e
+
+    async def get_all(
+        self,
+        session: AsyncSession,
+        skip: int = 0,
+        limit: int = 100,
+        word_key: str | None = None,
+    ) -> Sequence[Log]:
+        try:
+            if word_key:
+                statement = (
+                    select(self.log_class)
+                    .where(
+                        getattr(self.log_class, "final_message").like(f"%{word_key}%")
+                    )
+                    .offset(skip)
+                    .limit(limit)
+                )
+            else:
+                statement = select(self.log_class).offset(skip).limit(limit)
+            result = await session.execute(statement)
+            return result.scalars().all()
+        except Exception as e:
+            raise e
+
+    async def save(self, entity: Log, session: AsyncSession) -> Log:
+        try:
+            session.add(entity)
+            await session.commit()
+            await session.refresh(entity)
+            return entity
+        except Exception as e:
+            raise e
+
+    async def delete(self, entity_id: UUID, session: AsyncSession) -> bool:
+        try:
+            statement = select(self.log_class).where(
+                getattr(self.log_class, "id") == entity_id
+            )
+            result = await session.execute(statement)
+            log = result.scalars().first()
+            if not log:
+                return False
+            await session.delete(log)
+            await session.commit()
+            return True
+        except Exception as e:
+            raise e
+
+    async def exists(self, entity_id: UUID, session: AsyncSession) -> bool:
+        try:
+            statement = select(self.log_class.id).where(
+                getattr(self.log_class, "id") == entity_id
+            )
+            result = await session.execute(statement)
+            return result.scalars().first() is not None
+        except Exception as e:
+            raise e
+
+    # --- Métodos adicionales (no forman parte de ModelSPI) ---
 
     async def create_log(
         self,
@@ -39,40 +112,6 @@ class SPILogs:
             await session.commit()
             await session.refresh(log)
             return log
-        except Exception as e:
-            raise e
-
-    async def get_log_by_id(self, log_id: int, session: AsyncSession):
-        try:
-            statement = select(self.log_class).where(
-                getattr(self.log_class, "id") == log_id
-            )
-            result = await session.execute(statement)
-            return result.scalars().first()
-        except Exception as e:
-            raise e
-
-    async def get_logs(
-        self,
-        session: AsyncSession,
-        offset: int = 0,
-        limit: int = 100,
-        word_key: str | None = None,
-    ):
-        try:
-            if word_key:
-                statement = (
-                    select(self.log_class)
-                    .where(
-                        getattr(self.log_class, "final_message").like(f"%{word_key}%")
-                    )
-                    .offset(offset)
-                    .limit(limit)
-                )
-            else:
-                statement = select(self.log_class).offset(offset).limit(limit)
-            result = await session.execute(statement)
-            return result.scalars().all()
         except Exception as e:
             raise e
 

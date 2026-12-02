@@ -50,7 +50,7 @@ async def update_current_user(
     Solo actualiza los campos proporcionados (partial update).
     """
     try:
-        user = await spi_users.get_user_by_id(UUID(str(current_user.id)), session)
+        user = await spi_users.get_by_id(UUID(str(current_user.id)), session)
 
         if not user:
             raise HTTPException(
@@ -105,7 +105,7 @@ async def delete_current_user(
     """
     try:
 
-        user = await spi_users.get_user_by_id(current_user.id, session)
+        user = await spi_users.get_by_id(current_user.id, session)
 
         if not user:
             raise HTTPException(
@@ -115,7 +115,7 @@ async def delete_current_user(
         user.active = False
         await spi_users.update_user(user, session)
 
-        # await spi_users.delete_user(user.id, session)
+        # await spi_users.delete(user.id, session)
 
         return None
 
@@ -139,7 +139,7 @@ async def change_password(
     Cambiar la contraseña del usuario actual.
     """
     try:
-        user = await spi_users.get_user_by_id(UUID(str(current_user.id)), session)
+        user = await spi_users.get_by_id(UUID(str(current_user.id)), session)
 
         if not user:
             raise HTTPException(

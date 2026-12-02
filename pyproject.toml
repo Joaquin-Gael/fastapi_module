@@ -1,14 +1,14 @@
 [project]
 name = "fastapi-module"
-version = "0.1.0"
+version = "0.1.6"
 description = "template modular para fastapi server"
 authors = [
     {name = "guzmanantonio867@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.10,<=3.16"
+requires-python = ">=3.11,<=3.16"
 dependencies = [
-    "fastapi[all] (>=0.127.1,<0.128.0)",
+    "fastapi[all] (>=0.165.0,<0.166.0)",
     "sqlmodel (>=0.0.30,<0.0.31)",
     "alembic (>=1.17.2,<2.0.0)",
     "argon2-cffi (>=25.1.0,<26.0.0)",
@@ -26,7 +26,8 @@ dependencies = [
     "rich-click (>=1.9.7,<2.0.0)",
     "aiofiles (>=25.1.0,<26.0.0)",
     "celery-types (>=0.26.0,<0.27.0)",
-    "cryptography (>=46.0.7,<47.0.0)"
+    "cryptography (>=46.0.7,<47.0.0)",
+    "cachetools (>=8.0.5,<9.0.0)"
 ]
 
 

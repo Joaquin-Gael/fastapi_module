@@ -147,7 +147,7 @@ fastapi_module/
 ### Administración
 - **Registro automático de modelos** vía decorador `@register` — los modelos se auto-registran en Redis para que el admin panel los descubra dinámicamente.
 - Endpoints de administración: listar/actualizar/eliminar usuarios, consultar logs.
-- **Admin panel planificado** como SPA Vue 3 + DaisyUI + Vite (ver `ADMIN_PANEL_PLAN.md`).
+- **Admin panel planificado** como SPA Vue 3 + DaisyUI + Vite (ver `todos/ADMIN_PANEL_PLAN.md`).
 
 ### Logging
 - **`TZFormatter`**: formato con timezone (`2025-12-27T12:34:56Z | INFO | archivo.py:123 | mensaje`).

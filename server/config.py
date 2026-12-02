@@ -66,6 +66,8 @@ class Settings(CoreSettings):
     )
     @classmethod
     def _split_csv(cls, v):
+        if v is None:
+            raise ValueError("Se tiene que espesificar el CORS")
         if isinstance(v, str):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v

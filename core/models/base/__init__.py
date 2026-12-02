@@ -2,6 +2,7 @@ from .user import User
 from .scopes import Scope
 from .groups import Group
 from .logs import Log, LogType
+from .encryption_key import EncryptionKey
 
 __all__ = [
     "User",
@@ -9,4 +10,5 @@ __all__ = [
     "Group",
     "Log",
     "LogType",
+    "EncryptionKey"
 ]

@@ -1,4 +1,5 @@
-from fastapi import Request
+from fastapi import Request, HTTPException, APIRouter
+from fastapi.openapi.models import Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
@@ -23,20 +24,23 @@ class UserInRequestSessionMiddleware(BaseHTTPMiddleware):
     The first key is used for the lookup.
     """
 
-    def __init__(self, app: ASGIApp, user_class, keys: list[str]):
+    def __init__(self, app: ASGIApp, user_class, keys: list[str], routers_list: str|list[APIRouter]="*"):
         super().__init__(app)
         self.user_class = user_class
         self.keys = keys
+        self.routers = routers_list
         self.auth_header = Settings().auth_header or "Authorization"
         self.value_prefix = Settings().value_prefix or "Bearer "
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next) -> Response:
+        #TODO: agregar metodo de busqueda
         try:
             header_value = request.headers.get(self.auth_header)
             if header_value is None:
-                raise Exception("No se encontró el header de autorización")
+                raise HTTPException(500, "No se encontró el header de autorización")
             if not header_value.startswith(self.value_prefix):
-                raise Exception(
+                raise HTTPException(
+                    500,
                     "El valor del header de autorización no tiene el prefijo correcto"
                 )
             token = header_value.replace(self.value_prefix, "").strip()
@@ -53,34 +57,8 @@ class UserInRequestSessionMiddleware(BaseHTTPMiddleware):
                 request.state.user = user
         except Exception as e:
             logger.error(f"Error en UserInRequestSessionMiddleware: {e}")
-            raise e
+            raise HTTPException(500, {"msg": "El servidor contestara mas tarde"})
         response = await call_next(request)
         return response
 
 
-class UserInRequestMiddleware(BaseHTTPMiddleware):
-    """Simple middleware that validates the Authorization header and stores the token.
-    It does not perform a DB lookup.
-    """
-
-    def __init__(self, app: ASGIApp):
-        super().__init__(app)
-        self.auth_header = Settings().auth_header or "Authorization"
-        self.value_prefix = Settings().value_prefix or "Bearer "
-
-    async def dispatch(self, request: Request, call_next):
-        try:
-            header_value = request.headers.get(self.auth_header)
-            if header_value is None:
-                raise Exception("No se encontró el header de autorización")
-            if not header_value.startswith(self.value_prefix):
-                raise Exception(
-                    "El valor del header de autorización no tiene el prefijo correcto"
-                )
-            token = header_value.replace(self.value_prefix, "").strip()
-            request.state.token = token
-        except Exception as e:
-            logger.error(f"Error en UserInRequestMiddleware: {e}")
-            raise e
-        response = await call_next(request)
-        return response

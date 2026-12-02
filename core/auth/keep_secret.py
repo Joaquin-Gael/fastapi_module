@@ -29,8 +29,8 @@ _persistent_key = _derive_fernet_key(settings.secret_key)
 
 
 class FernetJWK(AbstractJWKBase):
-    def __init__(self, key: bytes, kid: str = "default"):
-        self._fernet = Fernet(key if isinstance(key, str) else key)
+    def __init__(self, key: bytes|str, kid: str = "default"):
+        self._fernet = Fernet(key)
         self._kid = kid
 
     def get_kty(self) -> str:
@@ -209,3 +209,7 @@ async def read_token(token: str) -> dict:
         logger.error(f"Error leyendo token: {e}")
         logger.error(traceback.format_exc())
         raise ValueError("Token inválido") from e
+
+
+if __name__ == "__main__":
+    pass

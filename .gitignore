@@ -1,8 +1,12 @@
 .env
 requirements.txt
 requirements-dev.txt
-TESTS_IMPLEMENTATION_SUMMARY.md
+todos/**
 .ruff_cache
 .pytest_cache
 /data
-
+**/__pycache__/
+**/**/__pycache__/
+.idea/
+*.db
+*.h2.db

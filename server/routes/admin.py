@@ -58,7 +58,7 @@ async def read_logs(
     filter_form: LogsFilterForm = Form(...),
 ):
     try:
-        logs = await spi_logs.get_logs(
+        logs = await spi_logs.get_all(
             session,
             filter_form.offset or 0,
             filter_form.limit or 100,
@@ -76,14 +76,15 @@ async def read_logs(
 
 @router.get("/users", response_model=list[UserListResponse])
 async def list_users(
+    request: Request,
+    session: SessionDep,
     limit: int = 50,
     offset: int = 0,
     current_user: CurrentUser = Depends(get_current_user),
-    session: SessionDep = None,
 ):
     """Listar todos los usuarios (solo admins) - USA SPI"""
     try:
-        users = await spi_users.get_users(session, limit=limit, offset=offset)
+        users = await spi_users.get_all(session, skip=offset, limit=limit)
 
         return [
             UserListResponse(
@@ -101,15 +102,16 @@ async def list_users(
 
 @router.get("/users/{user_id}", response_model=UserListResponse)
 async def get_user(
+    request: Request,
+    session: SessionDep,
     user_id: str,
     current_user: CurrentUser = Depends(get_current_user),
-    session: SessionDep = None,
 ):
     """Obtener detalle de un usuario específico - USA SPI"""
     try:
         from uuid import UUID
 
-        user = await spi_users.get_user_by_id(UUID(user_id), session)
+        user = await spi_users.get_by_id(UUID(user_id), session)
 
         if not user:
             raise HTTPException(
@@ -131,16 +133,17 @@ async def get_user(
 
 @router.patch("/users/{user_id}")
 async def update_user(
+    request: Request,
+    session: SessionDep,
     user_id: str,
     update_data: UserUpdateRequest,
     current_user: CurrentUser = Depends(get_current_user),
-    session: SessionDep = None,
 ):
     """Actualizar usuario (activar/desactivar, cambiar nombre) - USA SPI"""
     try:
         from uuid import UUID
 
-        user = await spi_users.get_user_by_id(UUID(user_id), session)
+        user = await spi_users.get_by_id(UUID(user_id), session)
 
         if not user:
             raise HTTPException(
@@ -172,15 +175,16 @@ async def update_user(
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
+    request: Request,
+    session: SessionDep,
     user_id: str,
     current_user: CurrentUser = Depends(get_current_user),
-    session: SessionDep = None,
 ):
     """Eliminar usuario (soft delete - desactivar) - USA SPI"""
     try:
         from uuid import UUID
 
-        user = await spi_users.get_user_by_id(UUID(user_id), session)
+        user = await spi_users.get_by_id(UUID(user_id), session)
 
         if not user:
             raise HTTPException(
