@@ -14,15 +14,18 @@ from server.schemas.base.user import BaseUserSchema
 router = APIRouter(
     prefix="/user",
     tags=["Users"],
-    dependencies=[Depends(get_current_user)], #TODO: agregar estas validaciones
+    dependencies=[
+        Depends(get_current_user)
+    ], #TODO: agregar estas validaciones
 )
 spi_users = SPIBaseUsers()
+
 
 crud_router = SQLModelAsyncCRUDRouter(
     schema=BaseUserSchema,
     db_model=spi_users.user_class,
-    model_id_field="id",
-    model_name="user",
+    #model_id_field="id",
+    #model_name="user",
     db=get_session,
     delete_all_route=False,
     get_all_route=False

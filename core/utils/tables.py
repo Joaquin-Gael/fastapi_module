@@ -3,7 +3,6 @@ from sqlmodel import SQLModel
 
 
 def get_model_by_name(name: str) -> Type[SQLModel]:
-    # Recorre todas las clases que heredan de SQLModel en memoria
     def get_all_subclasses(cls):
         subclasses = set(cls.__subclasses__())
         for sub in list(subclasses):

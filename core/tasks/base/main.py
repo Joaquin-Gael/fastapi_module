@@ -1,9 +1,9 @@
 from celery import Celery
 from core.config import settings
-from core.utils.logger import _get_celery_logger
+from core.utils.logger import _get_stealth_logger
 
 if settings.redis_available:
-    logger = _get_celery_logger("celery.tasks")
+    logger = _get_stealth_logger("celery.tasks")
 
     make = Celery(
         "tasks",

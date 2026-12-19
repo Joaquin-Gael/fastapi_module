@@ -97,7 +97,7 @@ fastapi_module/
 │   ├── routes/                    # Endpoints
 │   │   ├── admin.py               # Panel de administración
 │   │   ├── auth.py                # /auth (register, login, me)
-│   │   ├── docs.py                # /scalar (documentación custom + health)
+│   │   ├── docs.py                # /docs redirect, /swagger, /health
 │   │   ├── main.py                # Router principal (agrega todos los routers)
 │   │   └── user.py                # /user (CRUD + perfil propio)
 │   ├── schemas/                   # Schemas Pydantic para request/response
@@ -171,11 +171,11 @@ fastapi_module/
   - `run-server` — levanta Docker + Celery + Uvicorn.
 
 ### Documentación
-- Swagger UI en `/docs`
+- Documentación del proyecto (SPA) en `/docs`
+- Swagger UI en `/swagger`
 - Redoc en `/redoc`
-- Scalar en `/scalar`
 - OpenAPI JSON en `/openapi.json`
-- Health check en `/scalar/health`
+- Health check en `/health`
 
 ---
 
@@ -290,11 +290,11 @@ Una vez corriendo el servidor:
 
 | Herramienta | URL |
 |-------------|-----|
-| Swagger UI | `http://localhost:8000/docs` |
+| Documentación del proyecto (SPA) | `http://localhost:8000/docs` |
+| Swagger UI | `http://localhost:8000/swagger` |
 | Redoc | `http://localhost:8000/redoc` |
-| Scalar | `http://localhost:8000/scalar` |
 | OpenAPI JSON | `http://localhost:8000/openapi.json` |
-| Health Check | `http://localhost:8000/scalar/health` |
+| Health Check | `http://localhost:8000/health` |
 
 ### Endpoints principales
 
@@ -310,7 +310,7 @@ Una vez corriendo el servidor:
 | `/admin/users` | GET | Sí | Listar usuarios |
 | `/admin/users/{id}` | GET, PATCH, DELETE | Sí | Gestionar usuarios |
 | `/admin/logs` | POST | Sí | Consultar logs |
-| `/scalar/health` | GET | No | Health check |
+| `/health` | GET | No | Health check |
 
 ---
 

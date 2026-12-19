@@ -1,3 +1,4 @@
+from datetime import timedelta
 import traceback
 import json
 import base64
@@ -7,71 +8,32 @@ from json import JSONDecodeError
 from typing import TypeVar, Type, Any
 from uuid import UUID
 
-from jwt import JWT, AbstractJWKBase
+from jwt import JWT
 from jwt.jwk import jwk_from_dict
 from pydantic import BaseModel
 
 from core.config import settings
 from cryptography.fernet import Fernet, MultiFernet
 from ..utils.logger import get_logger
+from ..utils.tz import get_now
+from ..spi.base.encryption_key import SPIEncryptionKey
+
 
 logger = get_logger(__name__)
 
 
-# Derivamos una clave determinista a partir del secret_key de la configuración
+# Derivamos una clave determinista a partir del initial_secret_key de la configuración
 # para que los tokens sean persistentes entre reinicios del servidor.
 def _derive_fernet_key(secret: str, salt: str = "auth_salt") -> bytes:
     key = hashlib.pbkdf2_hmac("sha256", secret.encode(), salt.encode(), 100000)
     return base64.urlsafe_b64encode(key[:32])
 
+spi = SPIEncryptionKey(_derive_fernet_key)
 
-_persistent_key = _derive_fernet_key(settings.secret_key)
-
-
-class FernetJWK(AbstractJWKBase):
-    def __init__(self, key: bytes|str, kid: str = "default"):
-        self._fernet = Fernet(key)
-        self._kid = kid
-
-    def get_kty(self) -> str:
-        return "oct"
-
-    def get_kid(self) -> str: #TODO: preparar la rotacion de keys[]
-        return self._kid
-
-    def is_sign_key(self) -> bool: #TODO: definir cuales son para encript o para sign
-        return True
-
-    def sign(self, message: bytes, **options) -> bytes:
-        # En este contexto, usamos Fernet para encriptar el contenido
-        # Me parece que no entendio que hace este metodo
-        return self._fernet.encrypt(message)
-
-    def verify(self, message: bytes, signature: bytes, **options) -> bool:
-        # Encriptación simétrica: verificar es intentar desencriptar
-        # Me parece que no entendio que hace este metodo 2
-        try:
-            self._fernet.decrypt(signature)
-            return True
-        except Exception:
-            return False
-
-    def decrypt(self, token: bytes) -> bytes:
-        # Me parece que no entendio que hace este metodo 3
-        return self._fernet.decrypt(token)
-
-    def to_dict(self, public_only: bool = True) -> dict[str, str]:
-        # WTF
-        return {"kty": "oct", "kid": self._kid}
-
-    @classmethod
-    def from_dict(cls, dct: dict[str, object]) -> "FernetJWK":
-        # A este punto no se para que voy a hacer esto
-        return cls(key=str(dct["k"]), kid=str(dct.get("kid", "default")))
+_persistent_key = _derive_fernet_key(settings.initial_secret_key)
 
 
 _jwt = JWT()
-_jwk = FernetJWK(_persistent_key) #TODO: implementar esto y arreglarlo
 
 encoder_f = MultiFernet(
     fernets=[Fernet(_persistent_key)]
@@ -81,7 +43,7 @@ user_data_template = {
     "uid": "",
     "iat": 0,
     "exp": 0,
-    "iss": "fastapi-module",
+    "iss": settings.system_name,
     "sub": "auth",
 }
 
@@ -144,6 +106,15 @@ def decode(data: bytes, dtype: Type[T] | None = None) -> T | Any:
 
     return dtype(obj)
 
+# Firmamos el JWT (usando el initial_secret_key como llave oct)
+signing_key = jwk_from_dict(
+        {
+            "kty": "oct",
+            "k": base64.urlsafe_b64encode(
+                settings.initial_secret_key.encode()[:32]
+            ).decode(),
+        }
+    )
 
 async def get_token(data: dict) -> str:
     """
@@ -154,22 +125,14 @@ async def get_token(data: dict) -> str:
         encrypted_content = encode(data).decode("utf-8")
 
         # El payload del JWT solo contiene el dato encriptado
+        now_tz = get_now()
         jwt_payload = {
             "pld": encrypted_content,
             "iss": user_data_template["iss"],
             "sub": user_data_template["sub"],
+            "iat": int(now_tz.timestamp()),
+            "exp": int((now_tz + timedelta(minutes=settings.access_token_expire_minutes)).timestamp()),
         }
-
-        # Firmamos el JWT (usando el secret_key como llave oct)
-
-        signing_key = jwk_from_dict(
-            {
-                "kty": "oct",
-                "k": base64.urlsafe_b64encode(
-                    settings.secret_key.encode()[:32]
-                ).decode(),
-            }
-        )
 
         return _jwt.encode(jwt_payload, signing_key, alg=settings.jwt_algorithm)
     except Exception as e:
@@ -183,18 +146,8 @@ async def read_token(token: str) -> dict:
     Lee un JWT, verifica su firma y desencripta su contenido.
     """
     try:
-
-        verifying_key = jwk_from_dict(
-            {
-                "kty": "oct",
-                "k": base64.urlsafe_b64encode(
-                    settings.secret_key.encode()[:32]
-                ).decode(),
-            }
-        )
-
         # Verificamos y decodificamos el JWT
-        claims = _jwt.decode(token, verifying_key, algorithms=[settings.jwt_algorithm])
+        claims = _jwt.decode(token, signing_key, algorithms=[settings.jwt_algorithm])
 
         # Extraemos y desencriptamos el contenido real
         encrypted_pld: bytes | str | None = claims.get("pld")

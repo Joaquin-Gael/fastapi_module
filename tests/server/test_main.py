@@ -5,8 +5,14 @@ from server.main import app
 client = TestClient(app)
 
 
+def test_scalar_redirects_to_docs():
+    response = client.get("/scalar/", follow_redirects=False)
+    assert response.status_code == 308
+    assert response.headers["location"] == "/docs/"
+
+
 def test_docs_endpoint():
-    response = client.get("/scalar/")
+    response = client.get("/docs", follow_redirects=True)
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
 
@@ -39,7 +45,20 @@ def test_nonexistent_endpoint():
     assert response.status_code == 404
 
 
-def test_api_docs_endpoint():
-    response = client.get("/docs")
+def test_health_endpoint():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "healthy"}
+
+
+def test_swagger_endpoint():
+    response = client.get("/swagger")
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
+
+
+def test_openapi_endpoint():
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    data = response.json()
+    assert "openapi" in data

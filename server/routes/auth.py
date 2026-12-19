@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status, Form, Request
 
 from core import SessionDep
 from core.models.base.user import User
@@ -6,6 +8,7 @@ from core.spi.base.users import SPIBaseUsers
 from core.models.base.user import hasher
 from core.auth.keep_secret import get_token, read_token
 from core.auth.dependencies import get_current_user
+from core.utils.logger import get_logger
 
 from server.schemas.base.auth import (
     LoginRequest,
@@ -14,6 +17,9 @@ from server.schemas.base.auth import (
     CurrentUser,
 )
 
+
+logger = get_logger("auth router")
+
 router = APIRouter(prefix="/auth", tags=["Auth"])
 spi_users = SPIBaseUsers()
 
@@ -21,11 +27,10 @@ spi_users = SPIBaseUsers()
 @router.post(
     "/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED
 )
-async def register(request: RegisterRequest, session: SessionDep):
+async def register(request: Request, register_request: Annotated[RegisterRequest, Form(...)], session: SessionDep):
     """Registrar un nuevo usuario"""
     try:
-        # Verificar si el usuario ya existe
-        existing = await spi_users.get_user_by_email(request.email, session)
+        existing = await spi_users.get_user_by_email(register_request.email, session)
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -33,11 +38,13 @@ async def register(request: RegisterRequest, session: SessionDep):
             )
 
         new_user = User(
-            name=request.name,
-            email=request.email,
-            password=request.password,
+            name=register_request.name,
+            email=register_request.email,
+            hash_password="None",
             active=True,
         )
+
+        new_user.password = register_request.password
 
         created_user = await spi_users.save(new_user, session)
 
@@ -51,9 +58,11 @@ async def register(request: RegisterRequest, session: SessionDep):
 
         return TokenResponse(access_token=token, token_type="bearer")
 
-    except HTTPException:
-        raise
+    except HTTPException as e:
+        logger.debug(f"Error en el register: {e}")
+        raise e
     except Exception as e:
+        logger.debug(f"Error en el register: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error al registrar usuario: {str(e)}",
@@ -61,11 +70,11 @@ async def register(request: RegisterRequest, session: SessionDep):
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(request: LoginRequest, session: SessionDep):
+async def login(request: Request, login_request: Annotated[LoginRequest, Form(...)], session: SessionDep):
     """Iniciar sesión y obtener token"""
     try:
         # Buscar usuario por email
-        user = await spi_users.get_user_by_email(request.email, session)
+        user = await spi_users.get_user_by_email(login_request.email, session)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -74,7 +83,12 @@ async def login(request: LoginRequest, session: SessionDep):
 
         # Verificar password
         try:
-            hasher.verify(user.password, request.password)
+            result = user.verify_password(login_request.password)
+            if not result:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail={"msg": "Credenciales invalidas"}
+                )
         except Exception:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -91,7 +105,10 @@ async def login(request: LoginRequest, session: SessionDep):
             {"uid": str(user.id), "email": user.email, "name": user.name}
         )
 
-        return TokenResponse(access_token=token, token_type="bearer")
+        return TokenResponse(
+            access_token=token,
+            token_type="bearer"
+        )
 
     except HTTPException:
         raise

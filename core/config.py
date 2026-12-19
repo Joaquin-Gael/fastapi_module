@@ -1,5 +1,5 @@
 from typing import Optional
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import EmailStr, field_validator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,6 +12,7 @@ class CoreSettings(BaseSettings):
     env: str = "development"
     debug: bool = False
     log_level: str = "info"
+    use_log_file: bool = False
     log_file_: Optional[Path] = Field(default=Path("data/server.log"), validation_alias="LOG_FILE")
 
     database_url: str = "sqlite+aiosqlite:///./data/app.db"
@@ -27,7 +28,7 @@ class CoreSettings(BaseSettings):
     redis_db: list[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     redis_available: bool = False
 
-    secret_key: str = "CHANGE_ME"
+    initial_secret_key: str = "CHANGE_ME"
     access_token_expire_minutes: int = 30
     jwt_algorithm: str = "HS256"
     auth_header: Optional[str] = None
@@ -45,6 +46,8 @@ class CoreSettings(BaseSettings):
 
     user_class: str = "core.models.base.user.User"
 
+    system_name: str = "fastapi_module"
+
     @property
     def log_file(self) -> Optional[Path]:
         if self.log_file_ is None:
@@ -58,7 +61,10 @@ class CoreSettings(BaseSettings):
 
     @property
     def timezone(self):
-        return ZoneInfo(self.timezone_)
+        try:
+            return ZoneInfo(self.timezone_)
+        except ZoneInfoNotFoundError as e:
+            raise ValueError(f"El time zone: {self.timezone_} no es valido o no se encuentra: {e}")
 
     @field_validator("sentry_dsn", mode="before")
     @classmethod

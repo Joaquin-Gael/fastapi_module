@@ -105,35 +105,37 @@ class TZFormatter(logging.Formatter):
         return f"{base}Z" if self.tz == timezone.utc else base
 
 
-if settings.redis_available:
-    class RedisHandler(logging.Handler):
-        def emit(self, record: logging.LogRecord):
-            try:
-                from ..tasks.base.task_save_logs import rsave_log, save_log
+class RedisHandler(logging.StreamHandler):
+    def emit(self, record: logging.LogRecord):
+        try:
+            from ..tasks.base.task_save_logs import rsave_log, save_log
 
-                log_data = {
-                    "meta": getattr(record, "meta", {}),
-                    "type": record.levelname,
-                    "level": getattr(record, "loglevel", None),
-                    "status": getattr(record, "status", None),
-                    "action": getattr(record, "action", None),
-                    "assistant_message": getattr(record, "assistant_message", "N/A"),
-                    "source": getattr(record, "source", "N/A"),
-                    "final_message": self.format(record),
-                }
+            log_data = {
+                "meta": getattr(record, "meta", {}),
+                "type": record.levelname,
+                "level": getattr(record, "loglevel", None),
+                "status": getattr(record, "status", None),
+                "action": getattr(record, "action", None),
+                "assistant_message": getattr(record, "assistant_message", "N/A"),
+                "source": getattr(record, "source", "N/A"),
+                "final_message": self.format(record),
+            }
 
-                rsave_log.delay(log_data)
-                save_log.delay(log_data)
+            print(f"{log_data=}")
 
-                super().emit(record)
+            if settings.redis_available:
+                if hasattr(rsave_log, "delay"):
+                    rsave_log.delay(log_data)
+                if hasattr(save_log, "delay"):
+                    save_log.delay(log_data)
+            else:
+                save_log(log_data)
 
-            except Exception as e:
-                print(f"Error al guardar log en redis: {e}")
-                self.handleError(record)
-else:
-    class RedisHandler(logging.Handler):
-        def emit(self, record: logging.LogRecord):
-            pass
+            super().emit(record)
+
+        except Exception as e:
+            print(f"Error al guardar log en redis: {e}")
+            self.handleError(record)
 
 
 _configured = False
@@ -153,7 +155,7 @@ def _get_debug() -> bool:
     return val in ("1", "true", "yes", "on")
 
 
-def _get_celery_logger(name: str | None = None) -> logging.Logger:
+def _get_stealth_logger(name: str | None = None) -> logging.Logger:
     logger_name = name or "celery"
     logger = logging.getLogger(logger_name)
     debug = _get_debug()
@@ -227,16 +229,17 @@ def get_logger(name: str | None = None) -> logging.Logger:
     redis_handler.setFormatter(TZFormatter(tz=settings.timezone))
     redis_handler.addFilter(SensitiveDataFilter(debug=debug))
 
-    log_file = settings.log_file or Path(__file__).parent.parent.joinpath(
-        "data/server.log"
-    )
-    log_file.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
-    file_handler.setLevel(level)
-    file_handler.setFormatter(TZFormatter(tz=settings.timezone))
-    file_handler.addFilter(SensitiveDataFilter(debug=debug))
+    if settings.use_log_file:
+        log_file = settings.log_file or Path(__file__).parent.parent.joinpath(
+            "data/server.log"
+        )
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        file_handler.setLevel(level)
+        file_handler.setFormatter(TZFormatter(tz=settings.timezone))
+        file_handler.addFilter(SensitiveDataFilter(debug=debug))
 
-    logging.root.addHandler(file_handler)
+        logging.root.addHandler(file_handler)
 
     logger = logging.getLogger(name or __name__)
     logger.addHandler(redis_handler)

@@ -8,13 +8,15 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlmodel import SQLModel
 
 # Add the project root to sys.path to allow imports from the 'server' package
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
+
+#print(sys.path)
 
 from alembic import context
 
-from server.core.database import DATABASE_URL, METADATA
-from server.core.models.base import *
-from server.core.models.links.base import *
+from core.database import DATABASE_URL, METADATA
+from core.models.base import *
+from core.models.links.base import *
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -22,7 +24,7 @@ config = context.config
 # Use the async URL directly
 url = DATABASE_URL if not os.getenv("DATABASE_URL") else os.getenv("DATABASE_URL")
 
-print(url)
+#print(url)
 
 # Fix for asyncpg: replace sslmode with ssl, remove channel_binding if not supported
 if "sslmode=require" in url:

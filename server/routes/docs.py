@@ -1,31 +1,48 @@
-from fastapi import APIRouter, Request
-from server.templates.utils import get_template
-from server.config import Settings
+from fastapi import APIRouter
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from starlette.responses import RedirectResponse
 
-router = APIRouter(prefix="/scalar", tags=["Docs"])
-settings = Settings()
+from server.config import settings
+
+router = APIRouter(tags=["Docs"])
 
 
-@router.get("/")
-async def doc_index(request: Request):
-    return get_template(
-        request, ["docs", "index.html"], {"openapi_url": settings.openapi_url}
+@router.get("/swagger", include_in_schema=False)
+async def swagger_ui():
+    return get_swagger_ui_html(
+        openapi_url="/openapi.json",
+        title=f"{settings.app_name} - Swagger UI",
     )
 
 
-@router.get("/openapi.json")
-async def get_openapi():
-    """Obtener el esquema OpenAPI directamente"""
-    from server.main import app
+@router.get("/redoc", include_in_schema=False)
+async def redoc_ui():
+    return get_redoc_html(
+        openapi_url="/openapi.json",
+        title=f"{settings.app_name} - Redoc",
+    )
 
-    return app.openapi()
+
+@router.get("/scalar", include_in_schema=False)
+async def scalar_redirect():
+    return RedirectResponse("/docs/", status_code=308)
 
 
-@router.get("/health")
-async def health_check():
-    """Endpoint de verificación de salud del servidor"""
-    return {
-        "status": "healthy",
-        "service": settings.app_name,
-        "version": settings.app_version,
-    }
+@router.get("/scalar/", include_in_schema=False)
+async def scalar_redirect_slash():
+    return RedirectResponse("/docs/", status_code=308)
+
+
+@router.get("/scalar/health", include_in_schema=False)
+async def scalar_health_redirect():
+    return RedirectResponse("/health", status_code=308)
+
+
+@router.get("/scalar/openapi.json", include_in_schema=False)
+async def scalar_openapi_redirect():
+    return RedirectResponse("/openapi.json", status_code=308)
+
+
+@router.get("/health", include_in_schema=False)
+async def health():
+    return {"status": "healthy"}

@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+/* ================================================================== *
+ * Sistema de temas
+ * ------------------------------------------------------------------ *
+ * Cada tema es un bloque `[data-theme="..."]` que define las mismas
+ * variables. El ThemeProvider cambia el atributo `data-theme` del <html>.
+ *
+ * Para AÑADIR un tema:
+ *   1. copia un bloque y cambia los valores (mismo set de variables),
+ *   2. registra su metadato en `src/theme/themes.ts`.
+ * No hace falta tocar nada más.
+ * ================================================================== */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #231f20;
+  --sidebar: #1b1819;
+  --card: #2c2728;
+  --card-hover: #342f30;
+  --border: #3a3536;
+  --text: #f3eff5;
+  --text-muted: #b8b4ba;
+  --accent: #d6e681;
+  --accent-hover: #c4d46a;
+  --on-accent: #1b1819;
+  --code-bg: #141112;
+  --primary: #d6e681;
+  --secondary: #ed254e;
+  --tertiary: #f18f01;
+  --fastapi: #009688;
+  --fastapi-hover: #00796b;
+  --outline: #868287;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f7f8f2;
+  --sidebar: #eef0e4;
+  --card: #ffffff;
+  --card-hover: #f3f4ec;
+  --border: #e2e3d6;
+  --text: #231f20;
+  --text-muted: #5f5b5c;
+  --accent: #58640a;
+  --accent-hover: #414c00;
+  --on-accent: #ffffff;
+  --code-bg: #1b1819;
+  --primary: #58640a;
+  --secondary: #a3002a;
+  --tertiary: #8a4b00;
+  --fastapi: #00796b;
+  --fastapi-hover: #00635a;
+  --outline: #7a7674;
+}
+
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  --bg: #0f1424;
+  --sidebar: #0b0f1c;
+  --card: #161d31;
+  --card-hover: #1d2740;
+  --border: #263048;
+  --text: #e8ecf7;
+  --text-muted: #9aa6c4;
+  --accent: #5eead4;
+  --accent-hover: #2dd4bf;
+  --on-accent: #062a27;
+  --code-bg: #080b15;
+  --primary: #5eead4;
+  --secondary: #fb7185;
+  --tertiary: #fbbf24;
+  --fastapi: #22d3ee;
+  --fastapi-hover: #06b6d4;
+  --outline: #5b6785;
+}
+
+[data-theme="forest"] {
+  color-scheme: dark;
+
+  --bg: #12201b;
+  --sidebar: #0d1815;
+  --card: #18302a;
+  --card-hover: #1f3b34;
+  --border: #294a41;
+  --text: #e9f5ef;
+  --text-muted: #96b3a8;
+  --accent: #86efac;
+  --accent-hover: #4ade80;
+  --on-accent: #06231a;
+  --code-bg: #0a1512;
+  --primary: #86efac;
+  --secondary: #fb7185;
+  --tertiary: #fbbf24;
+  --fastapi: #34d399;
+  --fastapi-hover: #10b981;
+  --outline: #5a7d71;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-code-bg: var(--code-bg);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-tertiary: var(--tertiary);
+  --color-fastapi: var(--fastapi);
+  --color-fastapi-hover: var(--fastapi-hover);
+  --color-outline: var(--outline);
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+}
+
+html,
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+body {
+  transition: background-color 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Transiciones suaves al cambiar de tema en superficies comunes. */
+.theme-surface {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* ------------------------------ Animaciones ------------------------------ */
+
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes admin-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: admin-fade-in 0.15s ease-out both;
+}
+
+.animate-pop-in {
+  animation: admin-pop-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

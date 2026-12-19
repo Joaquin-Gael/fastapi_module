@@ -1,1 +1,3 @@
-from .main import make
+from . import main
+
+make = getattr(main, "make", None)

@@ -2,9 +2,13 @@ from sqlmodel import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, Sequence
 from uuid import UUID
+#from anyio import open_file
 from ...models.base import Log
 from ...models.enums.base import LogType, LogLevel, LogStatus, LogAction
 from . import ModelSPI
+#from ...config import settings
+
+
 
 class SPILogs(ModelSPI[Log]):
     def __init__(self, log_class: type[Log] = Log):

@@ -4,29 +4,28 @@ from uuid import uuid4
 from rich import traceback
 
 from core.cache import rc
-from core.database import get_session
 from core.spi.base.logs import SPILogs
 from core.models.enums.base import LogAction, LogLevel, LogStatus, LogType
-from core.utils.logger import _get_celery_logger
+from core.utils.logger import _get_stealth_logger
 from ...database.main import engine
-from sqlalchemy.ext.asyncio import AsyncSession
-from .main import make
+from sqlmodel.ext.asyncio.session import AsyncSession
 from ...config import settings
 from ...utils.async_runner import run_async
 
+
 traceback.install()
 
-logger = _get_celery_logger(__name__)
+logger = _get_stealth_logger(__name__)
 
 spi_logs = SPILogs()
 
 
-def _safe_enum(enum_cls, value, default):
+def _safe_enum(enum_cls, value:str|None, default):
     """Retorna el enum correspondiente al valor, o el default si es None o inválido."""
     if value is None:
         return default
     try:
-        return enum_cls(value)
+        return enum_cls(value.lower())
     except (ValueError, KeyError):
         return default
 
@@ -67,6 +66,9 @@ async def _async_save_to_db(data: dict):
 
 
 if settings.redis_available:
+    from .main import make
+
+
     @make.task
     def rsave_log(data: dict):
         """Guarda el log en Redis (cola temporal)."""
@@ -84,8 +86,11 @@ if settings.redis_available:
         except Exception as e:
             logger.error(f"Error al ejecutar tarea save_log: {e}")
 else:
-    def rsave_log(*args, **kwargs):
+    def rsave_log(data):
         pass
 
-    def save_log(*args, **kwargs):
-        pass
+    def save_log(data):
+        try:
+            run_async(_async_save_to_db(data))
+        except Exception as e:
+            logger.error(f"Error al ejecutar tarea save_log: {e}")

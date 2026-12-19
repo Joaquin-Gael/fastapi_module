@@ -17,8 +17,8 @@ class SPIBaseUsers(ModelSPI[User]):
     async def get_by_id(self, entity_id: UUID, session: AsyncSession) -> Optional[User]:
         try:
             statement = select(self.user_class).options(
-                selectinload("groups"),
-                selectinload("scopes")
+                selectinload(getattr(self.user_class, "groups")),
+                selectinload(getattr(self.user_class, "scopes"))
             ).where(
                 getattr(self.user_class, "id") == entity_id
             )

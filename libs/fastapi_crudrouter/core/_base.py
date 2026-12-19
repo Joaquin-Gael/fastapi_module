@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Generic, List, Optional, Type, Union
+from typing import Any, Callable, Generic, List, Optional, Type, Union, Dict, Awaitable
 
 from fastapi import APIRouter, HTTPException
 from fastapi.types import DecoratedCallable
@@ -30,6 +30,7 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
         update_route: Union[bool, DEPENDENCIES] = True,
         delete_one_route: Union[bool, DEPENDENCIES] = True,
         delete_all_route: Union[bool, DEPENDENCIES] = True,
+        route_decorator: Dict[str, List[Callable[..., Any]]|Callable[..., Any]]|None = None,
         **kwargs: Any,
     ) -> None:
 
@@ -52,17 +53,23 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
         tags = tags or [prefix.strip("/").capitalize()]
 
         print(f"CRUDGenerator initialized for schema {kwargs}")
+        print(f"Schema CRUDGenerator: {schema}")
 
         super().__init__(
             prefix=prefix, 
-            tags=tags, 
-            #**kwargs
+            tags=tags,
+            **kwargs
         )
 
         if get_all_route:
+            decorators = route_decorator.get("get_all_route") if route_decorator else None
+            route = self._get_all()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "",
-                self._get_all(),
+                route,
                 methods=["GET"],
                 response_model=Optional[List[self.schema]],  # type: ignore
                 summary="Get All",
@@ -70,9 +77,14 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
             )
 
         if create_route:
+            decorators = route_decorator.get("create_route") if route_decorator else None
+            route = self._create()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "",
-                self._create(),
+                route,
                 methods=["POST"],
                 response_model=self.schema,
                 summary="Create One",
@@ -80,9 +92,14 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
             )
 
         if delete_all_route:
+            decorators = route_decorator.get("delete_all_route") if route_decorator else None
+            route = self._delete_all()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "",
-                self._delete_all(),
+                route,
                 methods=["DELETE"],
                 response_model=Optional[List[self.schema]],  # type: ignore
                 summary="Delete All",
@@ -90,9 +107,14 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
             )
 
         if get_one_route:
+            decorators = route_decorator.get("get_one_route") if route_decorator else None
+            route = self._get_one()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "/{item_id}",
-                self._get_one(),
+                route,
                 methods=["GET"],
                 response_model=self.schema,
                 summary="Get One",
@@ -101,9 +123,14 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
             )
 
         if update_route:
+            decorators = route_decorator.get("update_route") if route_decorator else None
+            route = self._update()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "/{item_id}",
-                self._update(),
+                route,
                 methods=["PUT"],
                 response_model=self.schema,
                 summary="Update One",
@@ -112,9 +139,14 @@ class CRUDGenerator(Generic[T], APIRouter, ABC):
             )
 
         if delete_one_route:
+            decorators = route_decorator.get("delete_one_route") if route_decorator else None
+            route = self._delete_one()
+            if isinstance(decorators, list):
+                for d in decorators:
+                    route = d(route)
             self._add_api_route(
                 "/{item_id}",
-                self._delete_one(),
+                route,
                 methods=["DELETE"],
                 response_model=self.schema,
                 summary="Delete One",

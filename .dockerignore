@@ -4,3 +4,4 @@ setup.cmd
 setup.ps1
 setup.sh
 todos/**
+docs_frontend/node_modules

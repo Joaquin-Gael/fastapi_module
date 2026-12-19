@@ -7,6 +7,9 @@ from uuid import UUID
 from core import SessionDep
 from core.spi.base.users import SPIBaseUsers
 from core.auth.keep_secret import read_token
+from core.utils.logger import get_logger
+
+logger = get_logger()
 
 security = HTTPBearer(auto_error=False)
 
@@ -33,8 +36,10 @@ async def get_current_user(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="No credenciales precentadas"
             )
-        
-        user_data = await read_token(credentials.credentials.split(",")[0])
+
+        #logger.debug(f"credenciales del usuario: {credentials.credentials.split(",")[0]}")
+
+        user_data = await read_token(credentials.credentials.strip().split(",")[0])
 
         user = await spi_users.get_by_id(UUID(user_data["uid"]), session)
 

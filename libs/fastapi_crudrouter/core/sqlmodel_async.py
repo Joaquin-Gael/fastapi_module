@@ -1,4 +1,4 @@
-from typing import Any, Callable, Coroutine, List, Optional, Type, Union
+from typing import Any, Callable, Coroutine, List, Optional, Type, Union, Dict
 
 from fastapi import Depends, HTTPException
 
@@ -40,6 +40,7 @@ class SQLModelAsyncCRUDRouter(CRUDGenerator[SCHEMA]):
         update_route: Union[bool, DEPENDENCIES] = True,
         delete_one_route: Union[bool, DEPENDENCIES] = True,
         delete_all_route: Union[bool, DEPENDENCIES] = True,
+        route_decorator: Dict[str, List[Callable[..., Any]] | Callable[..., Any]] | None = None,
         **kwargs: Any
     ) -> None:
         assert (
@@ -64,6 +65,7 @@ class SQLModelAsyncCRUDRouter(CRUDGenerator[SCHEMA]):
             update_route=update_route,
             delete_one_route=delete_one_route,
             delete_all_route=delete_all_route,
+            route_decorator=route_decorator,
             **kwargs
         )
 

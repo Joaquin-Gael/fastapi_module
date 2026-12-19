@@ -7,12 +7,24 @@ from redis.asyncio import Redis
 from sqlmodel import SQLModel
 
 from core.config import settings
-from core.utils.logger import _get_celery_logger
+from core.utils.logger import _get_stealth_logger
 
 
-logger = _get_celery_logger(__name__)
+logger = _get_stealth_logger(__name__)
 
 _register_buffer: list[str] = []
+
+# Campos que nunca deben exponerse en el registry del admin (nombres de
+# columnas que un CRUD genérico podría listar/serializar).
+_SENSITIVE_FIELDS = {
+    "password",
+    "hash_password",
+    "secret",
+    "secret_key",
+    "token",
+    "api_key",
+    "private_key",
+}
 
 
 def _build_metadata(
@@ -35,7 +47,7 @@ def _build_metadata(
         "fields": [
             field
             for field in model.model_fields.keys()
-            if field in fields or fields == ["*"]
+            if field not in _SENSITIVE_FIELDS and (field in fields or fields == ["*"])
         ]
         if hasattr(model, "model_fields")
         else [],

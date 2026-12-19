@@ -1,3 +1,0 @@
-
-class AdminModel():
-    pass

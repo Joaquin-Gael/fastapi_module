@@ -20,7 +20,7 @@ class Settings(CoreSettings):
     api_version: str = "v1"
     docs_url: str = "/docs"
     redoc_url: str = "/redoc"
-    scalar_url: str = "/scalar"
+    swagger_url: str = "/swagger"
     openapi_url: str = "/openapi.json"
 
     server_host: str = "0.0.0.0"

@@ -1,213 +1,190 @@
-import json
+"""Rutas del panel de administración.
 
-from fastapi import APIRouter, Form, Request, Depends, HTTPException, status
-from pydantic import BaseModel
-from typing import Optional
+Capa fina: valida HTTP, delega en ``SPIAdmin`` y serializa. La lógica de
+negocio (autorización, reglas de usuarios, registry, logs) vive en
+``core/spi/base/admin.py``. Los ``AdminError`` se traducen a HTTP/JSON por el
+handler global registrado en ``server/main.py``.
+"""
+from typing import Any
 
-from server.config import settings
-from core.cache import rc
-from core.utils.logger import get_logger
-from server.forms.logs import LogsFilterForm
-from server.templates.utils import get_template
-from core.spi.base.logs import SPILogs
-from core.spi.base.users import SPIBaseUsers
+from fastapi import APIRouter, Depends, Form, status, Request
+from pydantic import BaseModel, create_model, Field
+from pydantic.fields import FieldInfo
+
 from core import SessionDep
+from core.database.main import get_session
 from core.auth.dependencies import get_current_user
+from core.spi.base.admin import SPIAdmin
+from core.utils.logger import get_logger
+from core.utils.async_runner import run_async
+from core.auth.decorators import require_auth_atts
+from core.utils.tables import get_model_by_name
+from libs.fastapi_crudrouter.core.sqlmodel_async import SQLModelAsyncCRUDRouter
+
+from server.forms.logs import LogsFilterForm
+from server.schemas.base.admin import UserListResponse, UserUpdateRequest
 from server.schemas.base.logs import BaseLogSchema
-from server.schemas.base.auth import CurrentUser
+from server.schemas.base.main import BaseSchema
+
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["Admin"]
+)
 
-spi_logs = SPILogs()
-spi_users = SPIBaseUsers()
-
-
-class UserListResponse(BaseModel):
-    id: str
-    name: str
-    email: str
-    active: bool
+spi_admin = SPIAdmin()
 
 
-class UserUpdateRequest(BaseModel):
-    active: Optional[bool] = None
-    name: Optional[str] = None
+def create_field_from_info(info: FieldInfo) -> tuple[Any|None, FieldInfo]:
+    return info.annotation, info
+
+
+def create_model_schema(model_data: dict):
+    model_sql = get_model_by_name(model_data["table_name"])
+    fields: dict[str, FieldInfo] = model_sql.model_fields
+    schema = create_model(
+        model_data["name"] + "Schema",
+        **{
+            k: create_field_from_info(fields[k]) for k in model_data["fields"]
+        },
+        __config__=BaseSchema.model_config
+    )
+    return schema
+
+
+models_routers = [
+    SQLModelAsyncCRUDRouter(
+        schema=create_model_schema(m),
+        db_model=get_model_by_name(m["table_name"]),
+        prefix=f"/{m["table_name"]}",
+        tags=["Admin-"+m["object_name"]],
+        db=get_session,
+        route_decorator={
+            "get_all_route":require_auth_atts(groups=["admin"]),
+            "create_route":require_auth_atts(groups=["admin"]),
+            "delete_all_route":require_auth_atts(groups=["admin"]),
+            "get_one_route":require_auth_atts(groups=["admin"]),
+            "update_route":require_auth_atts(groups=["admin"]),
+            "delete_one_route":require_auth_atts(groups=["admin"]),
+        },
+        paginate=50
+    )
+    for m in run_async(spi_admin.get_members(refresh=True))
+]
+
+
+async def require_admin(
+    session: SessionDep,
+    current_user=Depends(get_current_user),
+):
+    """Exige que el usuario autenticado sea administrador."""
+    return await spi_admin.require_admin(current_user, session)
+
+
+def _user_response(user) -> UserListResponse:
+    return UserListResponse(
+        id=str(user.id),
+        name=user.name,
+        email=str(user.email),
+        active=user.active,
+    )
+
+
+# ===== Registry de modelos =====
+
+
+@router.get("/test")
+async def test() -> dict|str:
+    a = create_model_schema((await spi_admin.get_members())[0])
+    logger.debug(f"Type: {type(a)}")
+    logger.debug(f"Fields: {a.metadata.schema}")
+    logger.debug(f"{a.model_fields}")
+    return str(a)
 
 
 @router.get("/")
-async def models(request: Request) -> list:
-    raw_members = await rc.smembers("admin:registry")
-    result: list[dict] = []
-    for raw in raw_members:
-        try:
-            data = json.loads(raw) if isinstance(raw, str) else raw
-            data.pop("model_module", None)
-            result.append(data)
-        except (json.JSONDecodeError, TypeError, AttributeError) as e:
-            logger.error("Failed to parse model %s: %s", raw, e)
-    return result
+@require_auth_atts(groups=["admin"])
+async def models(
+        request: Request,
+        session: SessionDep,
+        user= Depends(get_current_user),
+        refresh: bool = False
+) -> list[dict]:
+    """Modelos registrados en el admin (Redis o data/register.json)."""
+    return await spi_admin.get_members(refresh=refresh)
 
 
 @router.post("/logs")
 async def read_logs(
-    request: Request,
     session: SessionDep,
-    current_user: CurrentUser = Depends(get_current_user),
     filter_form: LogsFilterForm = Form(...),
+    current_user=Depends(require_admin),
 ):
-    try:
-        logs = await spi_logs.get_all(
-            session,
-            filter_form.offset or 0,
-            filter_form.limit or 100,
-            filter_form.word_key,
-        )
-        return [BaseLogSchema.from_orm(log) for log in logs]
-
-    except Exception as e:
-        logger.error(f"Failed to read logs: {e}")
-        return {"Error": "Not able to read logs"}
+    logs = await spi_admin.read_logs(
+        session,
+        offset=filter_form.offset or 0,
+        limit=filter_form.limit,
+        word_key=filter_form.word_key,
+    )
+    return [BaseLogSchema.model_validate(log) for log in logs]
 
 
-# ===== Endpoints de gestión de usuarios =====
+# ===== Gestión de usuarios =====
 
 
 @router.get("/users", response_model=list[UserListResponse])
 async def list_users(
-    request: Request,
     session: SessionDep,
     limit: int = 50,
     offset: int = 0,
-    current_user: CurrentUser = Depends(get_current_user),
+    active: bool | None = None,
+    current_user=Depends(require_admin),
 ):
-    """Listar todos los usuarios (solo admins) - USA SPI"""
-    try:
-        users = await spi_users.get_all(session, skip=offset, limit=limit)
-
-        return [
-            UserListResponse(
-                id=str(user.id), name=user.name, email=user.email, active=user.active
-            )
-            for user in users
-        ]
-    except Exception as e:
-        logger.error(f"Failed to list users: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al listar usuarios",
-        )
+    users = await spi_admin.list_users(
+        session, skip=offset, limit=limit, active=active
+    )
+    return [_user_response(user) for user in users]
 
 
 @router.get("/users/{user_id}", response_model=UserListResponse)
 async def get_user(
-    request: Request,
-    session: SessionDep,
     user_id: str,
-    current_user: CurrentUser = Depends(get_current_user),
-):
-    """Obtener detalle de un usuario específico - USA SPI"""
-    try:
-        from uuid import UUID
-
-        user = await spi_users.get_by_id(UUID(user_id), session)
-
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
-
-        return UserListResponse(
-            id=str(user.id), name=user.name, email=user.email, active=user.active
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to get user: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al obtener usuario",
-        )
-
-
-@router.patch("/users/{user_id}")
-async def update_user(
-    request: Request,
     session: SessionDep,
+    current_user=Depends(require_admin),
+):
+    return _user_response(await spi_admin.get_user(user_id, session))
+
+
+@router.patch("/users/{user_id}", response_model=UserListResponse)
+async def update_user(
     user_id: str,
     update_data: UserUpdateRequest,
-    current_user: CurrentUser = Depends(get_current_user),
+    session: SessionDep,
+    current_user=Depends(require_admin),
 ):
-    """Actualizar usuario (activar/desactivar, cambiar nombre) - USA SPI"""
-    try:
-        from uuid import UUID
-
-        user = await spi_users.get_by_id(UUID(user_id), session)
-
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
-
-        if update_data.active is not None:
-            user.active = update_data.active
-        if update_data.name is not None:
-            user.name = update_data.name
-
-        updated_user = await spi_users.update_user(user, session)
-
-        return {
-            "id": str(updated_user.id),
-            "name": updated_user.name,
-            "email": updated_user.email,
-            "active": updated_user.active,
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to update user: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al actualizar usuario",
-        )
+    user = await spi_admin.update_user(
+        user_id,
+        update_data.model_dump(exclude_unset=True),
+        session,
+        actor=current_user,
+    )
+    return _user_response(user)
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
-    request: Request,
-    session: SessionDep,
     user_id: str,
-    current_user: CurrentUser = Depends(get_current_user),
+    session: SessionDep,
+    current_user=Depends(require_admin),
 ):
-    """Eliminar usuario (soft delete - desactivar) - USA SPI"""
-    try:
-        from uuid import UUID
+    """Soft delete: desactiva el usuario."""
+    await spi_admin.deactivate_user(user_id, session, actor=current_user)
+    return None
 
-        user = await spi_users.get_by_id(UUID(user_id), session)
 
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
-            )
-
-        # No permitir que un admin se elimine a sí mismo
-        if str(user.id) == str(current_user.id):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No puedes eliminar tu propia cuenta",
-            )
-
-        # Soft delete
-        user.active = False
-        await spi_users.update_user(user, session)
-
-        return None
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to delete user: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al eliminar usuario",
-        )
+for r in models_routers:
+    router.include_router(
+        router=r
+    )

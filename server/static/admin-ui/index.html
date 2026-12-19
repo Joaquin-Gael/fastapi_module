@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Panel de administración de fastapi-module" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <title>fastapi-module · Admin</title>
+    <script>
+      // Aplica el tema antes del primer pintado para evitar el "flash".
+      (function () {
+        try {
+          var theme = localStorage.getItem('admin-theme') || 'dark';
+          var el = document.documentElement;
+          el.setAttribute('data-theme', theme);
+          el.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+        } catch (e) {
+          /* ignore */
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/admin-ui/assets/index-xvEHTd9z.js"></script>
+    <link rel="stylesheet" crossorigin href="/admin-ui/assets/index-CvgYcGIc.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

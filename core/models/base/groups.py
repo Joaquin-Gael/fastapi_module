@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from rich import traceback
 from sqlmodel import Field, Relationship
 

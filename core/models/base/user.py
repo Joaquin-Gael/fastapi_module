@@ -1,5 +1,4 @@
-import re
-from re import match
+from re import compile, escape
 
 from argon2 import PasswordHasher
 from pydantic import EmailStr, validate_email, ValidationError, field_validator
@@ -29,7 +28,7 @@ PUNCTUATION = r"!\"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"
 
 def get_password_regex():
     """Genera el regex de validación de password."""
-    return rf"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[{re.escape(PUNCTUATION)}]).{{8,}}$"
+    return rf"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[{escape(PUNCTUATION)}]).{{8,}}$"
 
 @register(fields=["*"], tag="Users")
 class User(BaseSQLModel, table=True):
@@ -82,7 +81,7 @@ class User(BaseSQLModel, table=True):
         await session.refresh(self, attribute_names=["groups", "scopes"])
         return [await self.append_group(g, session) for g in groups]
 
-    async def get_scopes(self, session: AsyncSession, entity: BaseSQLModel | None = None) -> list:
+    async def get_scopes(self, session: AsyncSession, entity: BaseSQLModel | None = None) -> list[type["Scope"]]:
         try:
             scope_model: type["Scope"] = get_model_by_name("scopes")
             group_model: type["Group"] = get_model_by_name("groups")
@@ -117,12 +116,34 @@ class User(BaseSQLModel, table=True):
             logger.debug(f"User.get_scopes: {e=}")
             raise e
 
+    async def get_groups(self, session: AsyncSession) -> list["Group"]:
+        groups_model: type["Group"] = get_model_by_name("groups")
+        statement = select(
+            groups_model
+        ).where(
+            groups_model.users.contains(self)
+        )
+        result = (await session.exec(statement)).all()
+        return [g for g in result]
+
+
+    #TODO: pasar estas funciones a versiones que utilizen sql para la busqueda optima
     async def has_perm(self, scope_name: str, session: AsyncSession, entity: BaseSQLModel | None = None) -> bool:
         scopes = await self.get_scopes(session, entity)
         return any(s.name == scope_name for s in scopes)
 
-    async def has_perms(self, scopes: list[str], session: AsyncSession) -> bool:
-        return any(self.has_perm(s, session) for s in scopes)
+    async def has_perms(self, scopes: list[str], session: AsyncSession, entity: BaseSQLModel | None = None) -> bool:
+        return any(self.has_perm(s, session, entity) for s in scopes)
+
+    async def is_in_group(self, group_name: str, session: AsyncSession, scopes: list[str] | None = None, entity: BaseSQLModel | None = None):
+        if not any(g.name == group_name for g in await self.get_groups(session)):
+            return False
+        if scopes is None:
+            return True
+        return await self.has_perms(scopes, session, entity)
+
+    async def is_in_groups(self, groups: list[str], session: AsyncSession, scopes: list[str] | None = None, entity: BaseSQLModel | None = None):
+        return any([await self.is_in_group(g, session, scopes, entity) for g in groups])
 
     # --- Validación -------------------------------------------------------
 
@@ -139,11 +160,11 @@ class User(BaseSQLModel, table=True):
             return value
 
     def verify_password(self, password: str) -> bool:
-        return self.password == hasher.hash(password)
+        return hasher.verify(self.hash_password, password)
 
     @property
     def password(self):
-        return self.password
+        return self.hash_password
 
     @password.setter
     def password(self, password: str):
@@ -153,8 +174,8 @@ class User(BaseSQLModel, table=True):
             else settings.password_regex
         )
 
-        if not match(regex, password):
+        if not compile(regex).fullmatch(password):
             logger.error(f"Password does not match regex: {regex}")
             raise ValueError("Password does not match regex")
 
-        self.password = hasher.hash(password)
+        self.hash_password = hasher.hash(password)
