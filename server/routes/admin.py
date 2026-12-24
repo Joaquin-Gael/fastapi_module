@@ -94,16 +94,6 @@ def _user_response(user) -> UserListResponse:
 
 # ===== Registry de modelos =====
 
-
-@router.get("/test")
-async def test() -> dict|str:
-    a = create_model_schema((await spi_admin.get_members())[0])
-    logger.debug(f"Type: {type(a)}")
-    logger.debug(f"Fields: {a.metadata.schema}")
-    logger.debug(f"{a.model_fields}")
-    return str(a)
-
-
 @router.get("/")
 @require_auth_atts(groups=["admin"])
 async def models(

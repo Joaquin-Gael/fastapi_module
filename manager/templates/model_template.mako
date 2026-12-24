@@ -1,5 +1,5 @@
 from sqlmodel import Field
-from server.core.models.base.main import BaseSQLModel
+from core.models.base.main import BaseSQLModel
 <%
     has_datetime = any(f.get('type') == 'datetime' or f.get('type') == 'date' for f in fields.values())
     has_uuid = any(f.get('type') == 'UUID' for f in fields.values())

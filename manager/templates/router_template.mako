@@ -27,7 +27,16 @@ router = APIRouter(prefix="/${path_router}", tags=["${router_tag}"])
 crud_router = SQLModelAsyncCRUDRouter(
     schema=#COLOCA ES SCHEMA DE EL MODELO,
     db_model=${spi_name}.${model_name},
-    model_id_field="id",
-    model_name=${model_name},
+    #model_id_field="id",
+    #model_name=${model_name},
     db=get_session,
+    paginate=None,
+    get_all_route=True,
+    get_one_route=True,
+    create_route=True,
+    update_route=True,
+    delete_one_route=False,
+    delete_all_route=False,
 )
+
+router.include_router(crud_router)

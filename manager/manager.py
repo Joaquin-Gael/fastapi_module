@@ -93,9 +93,7 @@ click.rich_click.SHOW_ARGUMENTS_PANEL = True
 # --------------------------------------------------------------------------
 # Console + theme
 # --------------------------------------------------------------------------
-console = Console(
-    theme=Theme(
-        {
+styles = {
             "success": "bold green",
             "error": "bold red",
             "warning": "bold yellow",
@@ -118,6 +116,13 @@ console = Console(
             "sh": "bold red3",
             "mako": "bold deep_pink4",
         }
+
+
+not_read_dir = ["node_modules", "docs_frontend", "module_admin_frontend"]
+
+console = Console(
+    theme=Theme(
+        styles
     )
 )
 
@@ -265,7 +270,7 @@ def read_dir(path: Path, file_ext: str | None = None) -> dict:
     files_list = {}
     try:
         for idx, i in enumerate(os.listdir(path)):
-            if i.startswith(".") or i.startswith("__") or i == Path(__file__).name:
+            if i.startswith(".") or i.startswith("__") or i == Path(__file__).name or i in not_read_dir:
                 continue
             if (path / i).is_dir():
                 buffer_folders.append((path / i, idx))
@@ -299,7 +304,7 @@ def get_models(
     try:
         if not data:
             data = read_dir(
-                MANAGER_PATH.parent.joinpath("server", "core", "models"), file_ext="py"
+                MANAGER_PATH.parent.joinpath("core", "models"), file_ext="py"
             )
         for dir in data.keys():
             files_o_dir = data[dir]
@@ -336,6 +341,8 @@ def info() -> None:
 
     def get_color(f_name: str):
         f_ext = f_name.split(".")[-1] if "." in f_name else "white"
+        if f_ext not in styles.keys():
+            f_ext = "white"
         return f"[{f_ext}]{f_name}[/{f_ext}]"
 
     def add_files_to_table(
@@ -356,7 +363,7 @@ def info() -> None:
 
 async def get_groups_and_scopes():
     async with AsyncSession(get_engine()) as session:
-        results = await session.execute(
+        results = await session.exec(
             select(Group)
             .options(
                 selectinload(Group.scopes),
@@ -364,7 +371,7 @@ async def get_groups_and_scopes():
             )
             .where(Group.name == "admin")
         )
-        results_2 = await session.execute(
+        results_2 = await session.exec(
             select(Scope)
             .options(
                 selectinload(Scope.groups),
@@ -797,7 +804,7 @@ def create_model() -> None:
             spinner.remove_class("hidden")
             try:
                 new_dir = (
-                    MANAGER_PATH.parent / "server" / "core" / "models" / folder_name
+                    MANAGER_PATH.parent / "core" / "models" / folder_name
                 )
                 if new_dir.exists():
                     self._set_status(
@@ -953,7 +960,7 @@ def create_model() -> None:
                 )
 
                 output_dir: Path = MANAGER_PATH.parent.joinpath(
-                    "server", "core", "models", selected_folder
+                    "core", "models", selected_folder
                 )
 
                 output_dir.mkdir(parents=True, exist_ok=True)
@@ -1305,6 +1312,7 @@ def create_model() -> None:
     form_app.run()
 
 #TODO: crear comando para crear routers completos de CRUD
+
 
 @cli.command()
 @click.option("--host", type=str, default="0.0.0.0")

@@ -45,7 +45,7 @@ def async_timer(logger_timer: Logger = logger):
             result = await fn(*args, **kwargs)
             end = time.time()
             timestamp = end - start
-            logger_timer.debug(f"{timestamp=}")
+            logger_timer.debug(f"{fn.__name__} - {timestamp=}")
             return result
         return wrapper
     return decorator

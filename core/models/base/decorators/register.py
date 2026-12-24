@@ -47,7 +47,7 @@ def _build_metadata(
         "fields": [
             field
             for field in model.model_fields.keys()
-            if field not in _SENSITIVE_FIELDS and (field in fields or fields == ["*"])
+            if field not in _SENSITIVE_FIELDS and (field in fields or fields == ["*"]) and not field.startswith("_")
         ]
         if hasattr(model, "model_fields")
         else [],

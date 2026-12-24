@@ -4,15 +4,21 @@ from argon2 import PasswordHasher
 from pydantic import EmailStr, validate_email, ValidationError, field_validator
 from sqlmodel import Field, Relationship, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from pydantic import PrivateAttr
 
 from core.config import settings
 from core.models.base.decorators.register import register
 from core.utils.logger import get_logger
 from core.utils.tables import get_model_by_name
+from core.utils.base import binary_search, short
 
 from ..links.base.users_groups import UserGroupLink
 from ..links.base.users_scopes import UserScopeLink
 from .main import BaseSQLModel
+
+
+from ...utils.tz import async_timer
+
 
 logger = get_logger(__name__)
 hasher = PasswordHasher(
@@ -49,6 +55,14 @@ class User(BaseSQLModel, table=True):
         back_populates="users",
     )
 
+    @property
+    def _scope_model(self):
+        return get_model_by_name("scopes")
+
+    @property
+    def _group_model(self):
+        return get_model_by_name("groups")
+
     # --- Autorización -----------------------------------------------------
 
     async def append_scope(self, scope, session: AsyncSession) -> bool:
@@ -83,67 +97,90 @@ class User(BaseSQLModel, table=True):
 
     async def get_scopes(self, session: AsyncSession, entity: BaseSQLModel | None = None) -> list[type["Scope"]]:
         try:
-            scope_model: type["Scope"] = get_model_by_name("scopes")
-            group_model: type["Group"] = get_model_by_name("groups")
             statement = select(
-                scope_model
+                self._scope_model
             ).where(
                 or_(
-                    scope_model.users.contains(self),
-                    scope_model.groups.any(
-                        group_model.users.contains(self)
+                    self._scope_model.users.contains(self),
+                    self._scope_model.groups.any(
+                        self._group_model.users.contains(self)
                     )
                 )
             )
             if entity:
                 statement = statement.where(
-                    scope_model.object_id == entity.id,
-                    scope_model.object_table_name == entity.__tablename__
+                    self._scope_model.object_id == entity.id,
+                    self._scope_model.object_table_name == entity.__tablename__
                 )
             scopes: list["Scope"] = (
                 await session.exec(
                     statement
                 )
             ).unique().all()
-            # await session.refresh(self, attribute_names=["groups", "scopes"])
-            # scopes = []
-            # for g in self.groups:
-            #    await session.refresh(g, attribute_names=["scopes"])
-            #    scopes.extend(g.scopes)
-            # scopes.extend(self.scopes)
             return scopes
         except Exception as e:
             logger.debug(f"User.get_scopes: {e=}")
             raise e
 
     async def get_groups(self, session: AsyncSession) -> list["Group"]:
-        groups_model: type["Group"] = get_model_by_name("groups")
         statement = select(
-            groups_model
+            self._group_model
         ).where(
-            groups_model.users.contains(self)
+            self._group_model.users.contains(self)
+        ).order_by(
+            self._group_model.name
         )
         result = (await session.exec(statement)).all()
         return [g for g in result]
 
 
     #TODO: pasar estas funciones a versiones que utilizen sql para la busqueda optima
+    @async_timer()
     async def has_perm(self, scope_name: str, session: AsyncSession, entity: BaseSQLModel | None = None) -> bool:
-        scopes = await self.get_scopes(session, entity)
-        return any(s.name == scope_name for s in scopes)
+        try:
+            statement = select(
+                self._scope_model
+            ).where(
+                or_(
+                    self._scope_model.users.contains(self),
+                    self._scope_model.groups.any(
+                        self._group_model.users.contains(self)
+                    )
+                ),
+            ).where(
+                self._scope_model.name == scope_name
+            )
+            if entity:
+                statement = statement.where(
+                    self._scope_model.object_id == entity.id,
+                    self._scope_model.object_table_name == entity.__tablename__
+                )
+            result = (await session.exec(statement)).first()
+            return result is not None
+        except Exception as e:
+            logger.debug(f"User.has_perm: {e=}")
+            return False
 
+    @async_timer()
     async def has_perms(self, scopes: list[str], session: AsyncSession, entity: BaseSQLModel | None = None) -> bool:
-        return any(self.has_perm(s, session, entity) for s in scopes)
+        for s in scopes:
+            if await self.has_perm(s, session, entity):
+                return True
+        return False
 
+    @async_timer()
     async def is_in_group(self, group_name: str, session: AsyncSession, scopes: list[str] | None = None, entity: BaseSQLModel | None = None):
-        if not any(g.name == group_name for g in await self.get_groups(session)):
+        if binary_search(await self.get_groups(session), value=group_name, field="name") is None:
             return False
         if scopes is None:
             return True
         return await self.has_perms(scopes, session, entity)
 
     async def is_in_groups(self, groups: list[str], session: AsyncSession, scopes: list[str] | None = None, entity: BaseSQLModel | None = None):
-        return any([await self.is_in_group(g, session, scopes, entity) for g in groups])
+        for g in groups:
+            if await self.is_in_group(g, session, scopes, entity):
+                return True
+        return False
 
     # --- Validación -------------------------------------------------------
 

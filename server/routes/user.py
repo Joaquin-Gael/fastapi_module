@@ -9,7 +9,8 @@ from core import SessionDep
 from core.spi.base.users import SPIBaseUsers, get_session
 from core.auth.dependencies import get_current_user
 from server.schemas.base.auth import CurrentUser
-from server.schemas.base.user import BaseUserSchema
+from server.schemas.base.user import BaseUserSchema, CreateUserSchema
+
 
 router = APIRouter(
     prefix="/user",
@@ -18,11 +19,14 @@ router = APIRouter(
         Depends(get_current_user)
     ], #TODO: agregar estas validaciones
 )
+
+
 spi_users = SPIBaseUsers()
 
 
 crud_router = SQLModelAsyncCRUDRouter(
     schema=BaseUserSchema,
+    create_schema=CreateUserSchema,
     db_model=spi_users.user_class,
     #model_id_field="id",
     #model_name="user",
